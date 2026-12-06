@@ -17,9 +17,12 @@
 
 Inspecting CI/CD and repository automation spans external event delivery, structural configuration parsing, and long-running execution that cannot safely block synchronous HTTP request-response cycles:
 
-```text
-GitHub Event ──► Webhook Boundary ──► PostgreSQL Job Queue ──► Lease Worker ──► Workflow Parser
-                     (Ack < 1s)          (Durable State)       (120s Lease)      (Isolated AST)
+```mermaid
+flowchart LR
+    Event["GitHub Event"] --> Hook["Webhook Boundary<br/>(Ack < 1s)"]
+    Hook --> Queue[("PostgreSQL Job Queue<br/>(Durable State)")]
+    Queue --> Worker["Lease Worker<br/>(120s Lease)"]
+    Worker --> Parser["Workflow Parser<br/>(Isolated AST)"]
 ```
 
 FlowPilot decomposes these responsibilities across isolated Django applications rather than coupling external network I/O and heavy analysis to dashboard views:
@@ -34,30 +37,15 @@ FlowPilot decomposes these responsibilities across isolated Django applications 
 
 FlowPilot separates ingress, persistence, background execution, and presentation into six bounded modules:
 
-```text
-  ┌──────────────────────────┐       ┌──────────────────────────┐
-  │       GitHub API &       │──────►│    github_integration    │
-  │     Webhook Deliveries   │       │  (App & Repo Metadata)   │
-  └────────────┬─────────────┘       └──────────────────────────┘
-               │
-               ▼
-  ┌──────────────────────────┐       ┌──────────────────────────┐
-  │         webhooks         │──────►│        PostgreSQL        │
-  │ (Validation & Delivery)  │       │   (Neon / Local Docker)  │
-  └──────────────────────────┘       └────────────┬─────────────┘
-                                                  │
-               ┌──────────────────────────────────┴──────────────────────────────────┐
-               ▼                                                                     ▼
-  ┌──────────────────────────┐                                          ┌──────────────────────────┐
-  │           jobs           │                                          │        dashboard         │
-  │  (Lease Worker & State)  │                                          │ (Operational Visibility) │
-  └────────────┬─────────────┘                                          └──────────────────────────┘
-               │
-               ▼
-  ┌──────────────────────────┐
-  │     workflow_parser      │
-  │ (Isolated Rule Engine)   │
-  └──────────────────────────┘
+```mermaid
+flowchart TD
+    GH["GitHub API & Webhook Deliveries"] --> GHI["github_integration<br/>(App & Repo Metadata)"]
+    GH --> WH["webhooks<br/>(Validation & Delivery)"]
+    GHI --> DB[("PostgreSQL<br/>(Neon / Local Docker)")]
+    WH --> DB
+    DB <--> Jobs["jobs<br/>(Lease Worker & State)"]
+    Jobs --> Parser["workflow_parser<br/>(Isolated Rule Engine)"]
+    DB --> Dash["dashboard<br/>(Operational Visibility)"]
 ```
 
 ### Module Responsibilities
